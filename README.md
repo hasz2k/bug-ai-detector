@@ -6,6 +6,7 @@
 [![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-00FFFF)](https://docs.ultralytics.com/)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-v3.4-38B2AC)](https://tailwindcss.com/)
 [![Playwright](https://img.shields.io/badge/Playwright-Autonomous_Agent-45BA4B)](https://playwright.dev/)
+[![Donate PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/hasz2k)
 
 [ English ](#-english) | [ Polski ](#-polski)
 
@@ -129,6 +130,10 @@ Installation & Execution
 
     ₿ Bitcoin Address: bc1pjgctwfj5csuffdt54cl663830e77d88a65agatx2csfffedwr73q7hegq9
 
+💙 PayPal: [paypal.me/hasz2k](https://paypal.me/hasz2k)
+
+[![Donate with PayPal](https://img.shields.io/badge/PayPal-paypal.me%2Fhasz2k-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/hasz2k)
+
 🇵🇱 Polski
 Opis projektu
 
@@ -194,6 +199,10 @@ Instalacja i Uruchomienie
     👤 Author: @hasz2k
 
     ₿ Bitcoin Address: bc1pjgctwfj5csuffdt54cl663830e77d88a65agatx2csfffedwr73q7hegq9
+
+💙 PayPal: [paypal.me/hasz2k](https://paypal.me/hasz2k)
+
+[![Donate with PayPal](https://img.shields.io/badge/PayPal-paypal.me%2Fhasz2k-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/hasz2k)
     
 📄 License / Licencja
 
