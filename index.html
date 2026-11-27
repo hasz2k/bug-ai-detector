@@ -79,6 +79,11 @@
           <span id="status-dot" class="w-2.5 h-2.5 rounded-full"></span>
           <span id="status-text" class="font-medium"></span>
         </div>
+        <div id="model-badge" hidden
+          class="bg-slate-900 border border-slate-800 px-3.5 py-1.5 rounded-full text-xs font-mono text-slate-300 flex items-center gap-2 max-w-xs truncate">
+          <i id="model-badge-icon" class="fa-solid fa-microchip text-cyan-400" aria-hidden="true"></i>
+          <span id="model-badge-text"></span>
+        </div>
         <div class="bg-slate-900 border border-slate-800 px-3.5 py-1.5 rounded-full text-xs font-mono">
           FPS: <span id="fps-counter" class="text-cyan-400 font-bold">0.0</span>
         </div>
@@ -143,6 +148,7 @@
                 <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                 <span id="run-agent-label" data-i18n="btnRunAgent"></span>
               </button>
+              <div id="agent-output" class="text-xs space-y-1"></div>
             </div>
           </article>
 
@@ -189,7 +195,17 @@
               <i class="fa-solid fa-eye text-cyan-400" aria-hidden="true"></i>
               <span data-i18n="liveTelemetry"></span>
             </span>
-            <span id="detections-count" class="text-xs bg-cyan-950 text-cyan-400 border border-cyan-800/60 px-2.5 py-0.5 rounded-full font-mono"></span>
+            <span class="flex items-center gap-2 normal-case tracking-normal">
+              <button type="button" id="btn-filter-bugs" aria-pressed="false"
+                class="toggle-btn px-2.5 py-0.5 rounded-full border text-xs font-medium transition-colors">
+                <i class="fa-solid fa-bug" aria-hidden="true"></i> <span data-i18n="filterBugs"></span>
+              </button>
+              <button type="button" id="btn-mask-self" aria-pressed="false" data-i18n-title="maskHint"
+                class="toggle-btn px-2.5 py-0.5 rounded-full border text-xs font-medium transition-colors">
+                <i class="fa-solid fa-eye-slash" aria-hidden="true"></i> <span data-i18n="maskSelf"></span>
+              </button>
+              <span id="detections-count" class="text-xs bg-cyan-950 text-cyan-400 border border-cyan-800/60 px-2.5 py-0.5 rounded-full font-mono"></span>
+            </span>
           </h2>
 
           <div class="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-4 font-mono text-xs overflow-y-auto max-h-[380px]">
@@ -233,6 +249,11 @@
         demoAgentDelayMs: 1200,
         toastDurationMs: 4000,
         languageStorageKey: 'bugai.lang',
+        filterStorageKey: 'bugai.filter',
+        maskStorageKey: 'bugai.mask',
+        statusPollMs: 10000,
+        agentPollMs: 2000,
+        maskPollMs: 1000,
         defaultLanguage: 'pl',
       };
 
@@ -285,6 +306,19 @@
           reportsGeneratedDemo: '[DEMO] Raporty wygenerowane (symulacja)',
           downloadPdf: '📄 Pobierz PDF',
           downloadCsv: '📊 Pobierz CSV',
+          filterBugs: 'Tylko bugi',
+          maskSelf: 'Maskuj dashboard',
+          maskHint: 'Zaczernia okno przeglądarki przed analizą, żeby model nie wykrywał samego dashboardu',
+          maskWayland: 'Wayland nie podaje pozycji okna: maska zakłada okno w lewym górnym rogu. Dla dokładnej maski ustaw MASK_REGIONS.',
+          bugsOnlyEmpty: 'Brak bugów na ekranie',
+          agentRunning: 'Audyt w toku',
+          agentDone: 'Audyt zakończony',
+          agentFailed: 'Audyt nieudany',
+          agentSteps: 'kroków',
+          agentBugs: 'bugów',
+          agentVideo: '🎬 Nagranie',
+          agentLog: '📜 Log',
+          modelWarning: 'Ostrzeżenie modelu',
         },
         en: {
           subtitle: 'Autonomous QA Visual Inspection & Telemetry Analytics',
@@ -328,6 +362,19 @@
           reportsGeneratedDemo: '[DEMO] Reports generated (simulated)',
           downloadPdf: '📄 Download PDF',
           downloadCsv: '📊 Download CSV',
+          filterBugs: 'Bugs only',
+          maskSelf: 'Mask dashboard',
+          maskHint: 'Blacks out the browser window before inference so the model does not detect the dashboard itself',
+          maskWayland: 'Wayland does not expose window position: the mask assumes the window is at the top-left corner. Set MASK_REGIONS for an exact mask.',
+          bugsOnlyEmpty: 'No bugs on screen',
+          agentRunning: 'Audit running',
+          agentDone: 'Audit finished',
+          agentFailed: 'Audit failed',
+          agentSteps: 'steps',
+          agentBugs: 'bugs',
+          agentVideo: '🎬 Video',
+          agentLog: '📜 Log',
+          modelWarning: 'Model warning',
         },
       };
 
@@ -356,7 +403,7 @@
         values: [40, 25, 20, 15],
         colors: ['#06b6d4', '#f43f5e', '#eab308', '#a855f7'],
       };
-      const DEMO_LABELS = ['button', 'input_field', 'warning_toast', 'modal_overlay'];
+      const DEMO_LABELS = ['button', 'link', 'input', 'ui_modal', 'bug_clipping', 'bug_text_overflow'];
 
       const $ = (id) => document.getElementById(id);
       const els = {
@@ -374,6 +421,12 @@
         issueDesc: $('issue-desc'),
         exportBtn: $('btn-export-reports'),
         reportsOutput: $('reports-output'),
+        agentOutput: $('agent-output'),
+        filterBtn: $('btn-filter-bugs'),
+        maskBtn: $('btn-mask-self'),
+        modelBadge: $('model-badge'),
+        modelBadgeIcon: $('model-badge-icon'),
+        modelBadgeText: $('model-badge-text'),
       };
 
       const state = {
@@ -383,6 +436,10 @@
         hasFrame: false,
         fps: 0,
         detections: [],
+        bugsOnly: false,
+        maskSelf: false,
+        server: null,
+        lastMask: '',
       };
 
       const connection = { socket: null, attempts: 0, reconnectTimer: null, demoTimer: null };
@@ -438,6 +495,9 @@
           node.placeholder = text;
           node.setAttribute('aria-label', text);
         });
+        document.querySelectorAll('[data-i18n-title]').forEach((node) => {
+          node.title = dict[node.dataset.i18nTitle] ?? '';
+        });
         document.querySelectorAll('[data-lang]').forEach((button) => {
           const active = button.dataset.lang === state.lang;
           button.classList.remove(...(active ? LANG_INACTIVE : LANG_ACTIVE));
@@ -479,13 +539,15 @@
       }
 
       function renderOverlay() {
-        const boxes = state.detections.map(({ label, bbox }) => {
+        const boxes = state.detections.map(({ label, bbox, is_bug: bug }) => {
           const box = document.createElement('div');
-          box.className = 'absolute border-2 border-cyan-400 bg-cyan-500/10 text-cyan-300 font-mono text-[10px] px-1 rounded shadow-sm';
+          box.className = bug
+            ? 'absolute border-2 border-rose-500 bg-rose-500/15 text-rose-200 font-mono text-[10px] px-1 rounded shadow-sm'
+            : 'absolute border-2 border-cyan-400 bg-cyan-500/10 text-cyan-300 font-mono text-[10px] px-1 rounded shadow-sm';
           Object.assign(box.style, { top: bbox.top, left: bbox.left, width: bbox.width, height: bbox.height });
 
           const tag = document.createElement('span');
-          tag.className = 'bg-slate-950/90 border border-cyan-500/50 px-1 py-0.5 rounded -mt-5 inline-block';
+          tag.className = `bg-slate-950/90 border ${bug ? 'border-rose-500/60' : 'border-cyan-500/50'} px-1 py-0.5 rounded -mt-5 inline-block`;
           tag.textContent = label;
           box.appendChild(tag);
           return box;
@@ -493,12 +555,12 @@
         els.overlay.replaceChildren(...boxes);
       }
 
-      function detectionItem({ label, bbox }) {
+      function detectionItem({ label, bbox, is_bug: bug }) {
         const item = document.createElement('li');
-        item.className = 'flex justify-between items-center bg-slate-900 p-2 rounded border border-slate-800';
+        item.className = `flex justify-between items-center bg-slate-900 p-2 rounded border ${bug ? 'border-rose-800/70' : 'border-slate-800'}`;
 
         const name = document.createElement('span');
-        name.className = 'text-cyan-300 font-semibold';
+        name.className = bug ? 'text-rose-300 font-semibold' : 'text-cyan-300 font-semibold';
         name.textContent = label;
 
         const coords = document.createElement('span');
@@ -514,7 +576,7 @@
         if (!state.hasFrame) return;
 
         if (state.detections.length === 0) {
-          const empty = i18nNode('li', 'noObjects', 'italic text-slate-600');
+          const empty = i18nNode('li', state.bugsOnly ? 'bugsOnlyEmpty' : 'noObjects', 'italic text-slate-600');
           els.list.replaceChildren(empty);
           return;
         }
@@ -527,6 +589,8 @@
           const label = DEMO_LABELS[randomInt(0, DEMO_LABELS.length - 1)];
           return {
             label: `${label} (${Math.round(confidence * 100)}%)`,
+            class: label,
+            is_bug: label.startsWith('bug_'),
             confidence,
             bbox: {
               top: `${randomInt(25, 64)}%`,
@@ -545,7 +609,8 @@
         setStatus('demo');
         connection.demoTimer = setInterval(() => {
           const frame = generateDemoFrame();
-          pushFrame(frame.fps, frame.detections);
+          const dets = state.bugsOnly ? frame.detections.filter((d) => d.is_bug) : frame.detections;
+          pushFrame(frame.fps, dets);
         }, CONFIG.demoIntervalMs);
       }
 
@@ -597,6 +662,10 @@
           connection.attempts = 0;
           stopDemo();
           setStatus('live');
+          state.lastMask = '';
+          sendControl({ filter: state.bugsOnly ? 'bugs' : 'all' });
+          updateMask(true);
+          fetchStatus();
         };
         socket.onmessage = handleMessage;
         socket.onclose = () => {
@@ -634,6 +703,142 @@
         }
       }
 
+      function sendControl(message) {
+        const socket = connection.socket;
+        if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+      }
+
+      function renderToggle(button, active, activeClass) {
+        button.setAttribute('aria-pressed', String(active));
+        button.className = `toggle-btn px-2.5 py-0.5 rounded-full border text-xs font-medium transition-colors ${
+          active ? activeClass : 'border-slate-700 text-slate-400 hover:text-white'}`;
+      }
+
+      function renderToggles() {
+        renderToggle(els.filterBtn, state.bugsOnly, 'border-rose-500/60 bg-rose-500/15 text-rose-300');
+        renderToggle(els.maskBtn, state.maskSelf, 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300');
+      }
+
+      function savePref(key, value) {
+        try { localStorage.setItem(key, value ? '1' : '0'); } catch (err) { /* storage niedostępny */ }
+      }
+
+      function loadPrefs() {
+        try {
+          state.bugsOnly = localStorage.getItem(CONFIG.filterStorageKey) === '1';
+          state.maskSelf = localStorage.getItem(CONFIG.maskStorageKey) === '1';
+        } catch (err) { /* storage niedostępny */ }
+      }
+
+      function toggleBugsOnly() {
+        state.bugsOnly = !state.bugsOnly;
+        savePref(CONFIG.filterStorageKey, state.bugsOnly);
+        renderToggles();
+        sendControl({ filter: state.bugsOnly ? 'bugs' : 'all' });
+      }
+
+      // Prostokąt okna przeglądarki we współrzędnych ekranu (piksele fizyczne).
+      function windowRect() {
+        const dpr = window.devicePixelRatio || 1;
+        return {
+          left: Math.round(window.screenX * dpr),
+          top: Math.round(window.screenY * dpr),
+          width: Math.round(window.outerWidth * dpr),
+          height: Math.round(window.outerHeight * dpr),
+        };
+      }
+
+      // Maska tylko gdy włączona i karta jest widoczna; wysyłana tylko przy zmianie.
+      function updateMask(force = false) {
+        const mask = state.maskSelf && !document.hidden ? [windowRect()] : [];
+        const key = JSON.stringify(mask);
+        if (!force && key === state.lastMask) return;
+        state.lastMask = key;
+        sendControl({ mask });
+      }
+
+      function toggleMask() {
+        state.maskSelf = !state.maskSelf;
+        savePref(CONFIG.maskStorageKey, state.maskSelf);
+        renderToggles();
+        updateMask(true);
+        const wayland = state.server?.capture?.mode?.startsWith('wayland');
+        if (state.maskSelf && wayland && window.screenX === 0 && window.screenY === 0) {
+          toast(t('maskWayland'), 'info');
+        }
+      }
+
+      function renderModelBadge() {
+        const s = state.server;
+        if (!s) { els.modelBadge.hidden = true; return; }
+        const warnings = s.model?.warnings ?? [];
+        els.modelBadge.hidden = false;
+        els.modelBadgeText.textContent = `${s.model.file} · ${s.imgsz}px · ${s.device} · ${s.capture.mode}`;
+        els.modelBadge.title = [
+          `${s.model.file} (${s.model.modified ?? '?'})`,
+          `IMGSZ=${s.imgsz} CONF=${s.conf}`,
+          `capture: ${s.capture.mode} origin=${s.capture.origin} frame=${s.capture.frame_size}`,
+          ...warnings.map((w) => `⚠ ${w}`),
+        ].join('\n');
+        els.modelBadgeIcon.className = warnings.length
+          ? 'fa-solid fa-triangle-exclamation text-amber-400'
+          : 'fa-solid fa-microchip text-cyan-400';
+        els.modelBadge.classList.toggle('border-amber-500/60', warnings.length > 0);
+        els.modelBadge.classList.toggle('border-slate-800', warnings.length === 0);
+      }
+
+      async function fetchStatus() {
+        if (state.demo || forceDemo) return;
+        try {
+          const previous = state.server;
+          state.server = await apiRequest('/api/status');
+          const warnings = state.server.model?.warnings ?? [];
+          if (!previous && warnings.length) toast(`${t('modelWarning')}: ${warnings[0]}`, 'error');
+        } catch (err) {
+          state.server = null;
+        }
+        renderModelBadge();
+      }
+
+      function link(href, key) {
+        const node = i18nNode('a', key, 'inline-block mr-3 text-cyan-400 hover:underline');
+        node.href = `${API_BASE}${href}`;
+        node.target = '_blank';
+        node.rel = 'noopener';
+        return node;
+      }
+
+      function renderAgentSession(s) {
+        const key = s.status === 'done' ? 'agentDone' : s.status === 'failed' ? 'agentFailed' : 'agentRunning';
+        const color = s.status === 'failed' ? 'text-rose-400' : s.bugs > 0 ? 'text-amber-400' : 'text-emerald-400';
+        const head = document.createElement('div');
+        head.className = color;
+        head.textContent = `${t(key)}: ${s.steps.length} ${t('agentSteps')}, ${s.bugs} ${t('agentBugs')}`;
+        const nodes = [head];
+        if (s.error) {
+          const err = document.createElement('div');
+          err.className = 'text-rose-400 break-all';
+          err.textContent = s.error;
+          nodes.push(err);
+        }
+        const links = document.createElement('div');
+        if (s.reports?.pdf) links.append(link(s.reports.pdf, 'downloadPdf'));
+        if (s.reports?.csv) links.append(link(s.reports.csv, 'downloadCsv'));
+        if (s.video) links.append(link(s.video, 'agentVideo'));
+        if (s.log && s.status !== 'running' && s.status !== 'queued') links.append(link(s.log, 'agentLog'));
+        if (links.childElementCount) nodes.push(links);
+        els.agentOutput.replaceChildren(...nodes);
+      }
+
+      async function pollAgentSession(sessionId) {
+        for (;;) {
+          const session = await apiRequest(`/api/agent-sessions/${encodeURIComponent(sessionId)}`);
+          renderAgentSession(session);
+          if (session.status === 'done' || session.status === 'failed') return session;
+          await sleep(CONFIG.agentPollMs);
+        }
+      }
+
       async function runAgent() {
         const targetUrl = els.targetUrl.value.trim();
         if (!targetUrl) return toast(t('fillTargetUrl'), 'error');
@@ -647,6 +852,11 @@
             } else {
               const data = await apiRequest(`/api/run-agent?target_url=${encodeURIComponent(targetUrl)}`, { method: 'POST' });
               toast(data.message || t('agentTriggered'), 'success');
+              if (data.session_id) {
+                const session = await pollAgentSession(data.session_id);
+                toast(`${t(session.status === 'done' ? 'agentDone' : 'agentFailed')}: ${session.bugs} ${t('agentBugs')}`,
+                  session.status === 'done' ? 'success' : 'error');
+              }
             }
           } catch (err) {
             toast(`${t('agentError')}: ${err.message}`, 'error');
@@ -771,10 +981,19 @@
         });
         els.runAgentBtn.addEventListener('click', runAgent);
         els.exportBtn.addEventListener('click', exportReports);
+        els.filterBtn.addEventListener('click', toggleBugsOnly);
+        els.maskBtn.addEventListener('click', toggleMask);
+        document.addEventListener('visibilitychange', () => updateMask());
+        window.addEventListener('resize', () => updateMask());
+        // Przesunięcie okna nie generuje zdarzenia — sprawdzamy pozycję co sekundę (wysyłka tylko przy zmianie).
+        setInterval(() => updateMask(), CONFIG.maskPollMs);
+        setInterval(fetchStatus, CONFIG.statusPollMs);
       }
 
       function init() {
         loadLanguage();
+        loadPrefs();
+        renderToggles();
         initCharts();
         applyTranslations();
         bindEvents();

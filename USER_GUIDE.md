@@ -84,6 +84,19 @@ The inference server supports runtime tuning via environment variables:
 | `CAPTURE_REGION` | `None` | Screen crop `"left,top,width,height"` (e.g., `"0,0,960,1080"`) |
 | `CAPTURE_MONITOR` | `1` | Monitor index for X11 `mss` capture |
 | `FRAME_INTERVAL` | `0.005` | Delay between screen capture iterations (seconds) |
+| `CLASSES` | all | Default class filter: `bugs` (= `6,7,8`) or a list such as `"0,6,7"`. The dashboard's **Bugs only** toggle overrides it per connection |
+| `MASK_REGIONS` | none | Screen areas blacked out before inference: `"left,top,width,height;..."` (e.g. the dashboard window on Wayland) |
+| `CORS_ORIGINS` | `localhost:8085` | Allowed dashboard origins (comma-separated) |
+
+#### 🔎 Live Controls & Diagnostics
+* **Bugs only** (telemetry header): shows only `bug_clipping`, `bug_text_overflow`, `bug_overlap`. Bugs are always drawn in red.
+* **Mask dashboard**: blacks out the browser window before inference so the model ignores the dashboard. On X11 the window position is exact; on Wayland browsers do not expose it, so the mask assumes the top-left corner. Use `MASK_REGIONS` for an exact mask.
+* **Model badge** (header): loaded weights file, `IMGSZ`, device and capture mode. An amber ⚠ icon means the loaded file is older than another candidate (e.g. a stale `.onnx` overriding new `.pt` weights). Full details: `GET /api/status`.
+
+#### 🤖 Playwright Audit (Agent + Vision AI)
+**Run Agent Exploration** opens the target URL in headless Chromium (1920×1080), performs scroll/click steps and runs the model on a screenshot after each step. Steps with bugs are saved with drawn boxes, and the session ends with an audit report: `reports/report_audit_<session>.pdf` (screenshots + URL + findings) and `.csv`. The dashboard shows progress and links to the PDF, CSV, video and log. API: `POST /api/run-agent` → `session_id`, then `GET /api/agent-sessions/{session_id}`.
+
+Standalone CLI: `python backend/agent_playwright.py https://example.com --weights yolov8_ui_bugs_v4.pt`
 
 ---
 
@@ -226,6 +239,19 @@ Serwer inferencji obsługuje konfigurację w locie za pomocą zmiennych środowi
 | `CAPTURE_REGION` | `None` | Wycinek ekranu `"left,top,width,height"` (np. `"0,0,960,1080"`) |
 | `CAPTURE_MONITOR` | `1` | Numer monitora dla przechwytywania X11 (`mss`) |
 | `FRAME_INTERVAL` | `0.005` | Pauza między kolejnymi zrzutami ekranu (w sekundach) |
+| `CLASSES` | wszystkie | Domyślny filtr klas: `bugs` (= `6,7,8`) lub lista, np. `"0,6,7"`. Przełącznik **Tylko bugi** w dashboardzie nadpisuje go dla danego połączenia |
+| `MASK_REGIONS` | brak | Obszary ekranu zaczerniane przed analizą: `"left,top,width,height;..."` (np. okno dashboardu na Wayland) |
+| `CORS_ORIGINS` | `localhost:8085` | Dozwolone adresy dashboardu (rozdzielane przecinkami) |
+
+#### 🔎 Sterowanie na żywo i diagnostyka
+* **Tylko bugi** (nagłówek telemetrii): pokazuje wyłącznie `bug_clipping`, `bug_text_overflow`, `bug_overlap`. Bugi zawsze są rysowane na czerwono.
+* **Maskuj dashboard**: zaczernia okno przeglądarki przed analizą, więc model pomija dashboard. Na X11 pozycja okna jest dokładna; na Wayland przeglądarka jej nie zna, więc maska zakłada lewy górny róg. Dokładną maskę ustawisz przez `MASK_REGIONS`.
+* **Plakietka modelu** (nagłówek): wczytany plik wag, `IMGSZ`, urządzenie i tryb przechwytywania. Bursztynowa ikona ⚠ oznacza, że wczytany plik jest starszy od innego kandydata (np. stary `.onnx` wygrywa z nowymi wagami `.pt`). Szczegóły: `GET /api/status`.
+
+#### 🤖 Audyt Playwright (Agent + Vision AI)
+**Uruchom Eksplorację Agenta** otwiera adres w Chromium (1920×1080, bez okna), wykonuje kroki przewijania/klikania i po każdym kroku analizuje zrzut modelem. Kroki z bugami są zapisywane z naniesionymi ramkami, a sesja kończy się raportem audytu: `reports/report_audit_<sesja>.pdf` (zrzuty + URL + znaleziska) oraz `.csv`. Dashboard pokazuje postęp i linki do PDF, CSV, nagrania i logu. API: `POST /api/run-agent` → `session_id`, potem `GET /api/agent-sessions/{session_id}`.
+
+Samodzielnie z terminala: `python backend/agent_playwright.py https://example.com --weights yolov8_ui_bugs_v4.pt`
 
 ---
 

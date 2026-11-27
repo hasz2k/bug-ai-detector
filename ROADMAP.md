@@ -24,7 +24,10 @@
 - [x] Multi-backend model resolver in FastAPI (`OpenVINO` / `ONNX` / `TensorRT` / `PyTorch`) defaulting to native `IMGSZ=1280` for v4 weights (`mAP50 = 0.90` mixed validation, `0.65–0.69` on unseen real websites).
 - [ ] **Dataset Scaling & High-Density Object Training (v5):** Train next-generation weights on a significantly larger volume of high-density screenshots (dozens/hundreds of UI objects per frame) to improve recall on dense navigation bars, icon buttons, and small links.
 - [ ] **Automated CSS Bug Injection on Real Pages:** Extend `collect_real.py` to inject controlled CSS mutations (`overflow: hidden` text clipping, negative-margin overlaps, forced container overflows) directly into real-world DOMs with exact bounding-box extraction.
-- [ ] **Bug-Only Inspection Mode & Single-Monitor Overlay:** Add class filtering (`FILTER_BUGS_ONLY=1` for classes 6–8) and self-window masking / transparent OS overlay to prevent dashboard self-detection on single-monitor setups.
+- [x] **Bug-Only Inspection Mode & Self-Masking:** Live class filter (`CLASSES=bugs` / dashboard toggle), dashboard window masking over WebSocket and static `MASK_REGIONS`.
+- [x] **Model Diagnostics:** `/api/status` + header badge (weights file, IMGSZ, device, capture mode, stale-export warning).
+- [x] **Vision-Driven Playwright Audit:** Agent runs the model after every step and produces a PDF/CSV audit report with annotated screenshots and URLs.
+- [ ] **Transparent OS Overlay:** Draw detections over the target app instead of the dashboard window (exact masking on Wayland).
 - [x] **Real Backend Action Handlers:** `/api/run-agent` (live Playwright audit in background), `/api/create-issue` (Jira Cloud / Redmine REST API + Slack/Discord webhooks), and `/api/export-report` (PDF/CSV generation served from `/reports`).
 
 #### 🔵 Phase 5: Standalone Desktop Packaging & Inference Acceleration (Planned)
@@ -59,7 +62,10 @@
 - [x] Wielosilnikowy loader modeli w FastAPI (`OpenVINO` / `ONNX` / `TensorRT` / `PyTorch`) z domyślną rozdzielczością `IMGSZ=1280` dla wag v4 (`mAP50 = 0.90` na walidacji mieszanej, `0.65–0.69` na obcych stronach rzeczywistych).
 - [ ] **Trenowanie modelu na znacznie większej liczbie obiektów (v5):** Przetrenowanie kolejnej wersji wag na znacznie większym wolumenie gęstych zrzutów ekranu (dziesiątki/setki obiektów na jednej klatce), aby podnieść czułość (recall) dla gęstych menu, przycisków ikonowych i małych linków.
 - [ ] **Automatyczne wstrzykiwanie bugów CSS w prawdziwe strony:** Rozbudowa `collect_real.py` o wstrzykiwanie kontrolowanych mutacji CSS (ucinanie tekstu `overflow: hidden`, nachodzenie elementów, przepełnienia kontenerów) bezpośrednio w DOM prawdziwych serwisów z automatycznym zapisem ramek `bbox`.
-- [ ] **Tryb „Tylko Błędy” i obsługa jednego monitora:** Dodanie filtrowania klas (`FILTER_BUGS_ONLY=1` dla klas 6–8) oraz maskowania okna samego dashboardu / przezroczystej nakładki systemowej, aby wyeliminować detekcję własnego UI na jednym monitorze.
+- [x] **Tryb „Tylko Błędy” i maskowanie dashboardu:** Filtr klas w locie (`CLASSES=bugs` / przełącznik w dashboardzie), maskowanie okna dashboardu przez WebSocket oraz stałe `MASK_REGIONS`.
+- [x] **Diagnostyka modelu:** `/api/status` + plakietka w nagłówku (plik wag, IMGSZ, urządzenie, tryb przechwytywania, ostrzeżenie o nieaktualnym eksporcie).
+- [x] **Audyt Playwright z Vision AI:** Agent analizuje modelem każdy krok i tworzy raport PDF/CSV ze zrzutami z ramkami i adresami URL.
+- [ ] **Przezroczysta nakładka systemowa:** Rysowanie detekcji nad badaną aplikacją zamiast w oknie dashboardu (dokładna maska na Wayland).
 - [x] **Podpięcie właściwych akcji API:** `/api/run-agent` (audyt Playwright w tle), `/api/create-issue` (Jira Cloud / Redmine + powiadomienia Slack/Discord) oraz `/api/export-report` (raporty PDF/CSV serwowane z `/reports`).
 
 #### 🔵 Faza 5: Aplikacja Desktopowa i Optymalizacja FPS (Planowane)
