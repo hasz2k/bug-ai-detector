@@ -25,7 +25,7 @@
 - [ ] **Dataset Scaling & High-Density Object Training (v5):** Train next-generation weights on a significantly larger volume of high-density screenshots (dozens/hundreds of UI objects per frame) to improve recall on dense navigation bars, icon buttons, and small links.
 - [ ] **Automated CSS Bug Injection on Real Pages:** Extend `collect_real.py` to inject controlled CSS mutations (`overflow: hidden` text clipping, negative-margin overlaps, forced container overflows) directly into real-world DOMs with exact bounding-box extraction.
 - [ ] **Bug-Only Inspection Mode & Single-Monitor Overlay:** Add class filtering (`FILTER_BUGS_ONLY=1` for classes 6–8) and self-window masking / transparent OS overlay to prevent dashboard self-detection on single-monitor setups.
-- [ ] **Real Backend Action Handlers:** Replace mock endpoints in `/api/run-agent` (live Playwright audit), `/api/create-issue` (Jira Cloud / Redmine REST API), and `/api/export-report` (PDF/CSV generation).
+- [x] **Real Backend Action Handlers:** `/api/run-agent` (live Playwright audit in background), `/api/create-issue` (Jira Cloud / Redmine REST API + Slack/Discord webhooks), and `/api/export-report` (PDF/CSV generation served from `/reports`).
 
 #### 🔵 Phase 5: Standalone Desktop Packaging & Inference Acceleration (Planned)
 - [ ] Direct **PipeWire / XDG Desktop Portal** Wayland frame capture to eliminate external subprocess overhead.
@@ -60,7 +60,7 @@
 - [ ] **Trenowanie modelu na znacznie większej liczbie obiektów (v5):** Przetrenowanie kolejnej wersji wag na znacznie większym wolumenie gęstych zrzutów ekranu (dziesiątki/setki obiektów na jednej klatce), aby podnieść czułość (recall) dla gęstych menu, przycisków ikonowych i małych linków.
 - [ ] **Automatyczne wstrzykiwanie bugów CSS w prawdziwe strony:** Rozbudowa `collect_real.py` o wstrzykiwanie kontrolowanych mutacji CSS (ucinanie tekstu `overflow: hidden`, nachodzenie elementów, przepełnienia kontenerów) bezpośrednio w DOM prawdziwych serwisów z automatycznym zapisem ramek `bbox`.
 - [ ] **Tryb „Tylko Błędy” i obsługa jednego monitora:** Dodanie filtrowania klas (`FILTER_BUGS_ONLY=1` dla klas 6–8) oraz maskowania okna samego dashboardu / przezroczystej nakładki systemowej, aby wyeliminować detekcję własnego UI na jednym monitorze.
-- [ ] **Podpięcie właściwych akcji API:** Zastąpienie symulacji w `/api/run-agent` (audyt Playwright), `/api/create-issue` (integracja z Jira Cloud / Redmine) oraz `/api/export-report` (generowanie raportów PDF/CSV).
+- [x] **Podpięcie właściwych akcji API:** `/api/run-agent` (audyt Playwright w tle), `/api/create-issue` (Jira Cloud / Redmine + powiadomienia Slack/Discord) oraz `/api/export-report` (raporty PDF/CSV serwowane z `/reports`).
 
 #### 🔵 Faza 5: Aplikacja Desktopowa i Optymalizacja FPS (Planowane)
 - [ ] Bezpośredni strumień przechwytywania Wayland przez **PipeWire / XDG Desktop Portal** (eliminacja narzutu procesu zewnętrznego).

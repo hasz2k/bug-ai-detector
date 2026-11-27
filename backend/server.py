@@ -1,3 +1,11 @@
+"""Bug AI Detector Engine - serwer FastAPI (CachyOS).
+
+Uruchomienie z katalogu projektu:
+    python backend/server.py
+    # lub
+    uvicorn backend.server:app --host 0.0.0.0 --port 8000
+"""
+
 from __future__ import annotations
 
 import asyncio
@@ -6,6 +14,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -16,16 +25,30 @@ import cv2
 import mss
 import numpy as np
 import torch
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from ultralytics import YOLO
+
+# Katalog główny projektu, niezależnie od miejsca uruchomienia.
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    # Pozwala na `python backend/server.py` (importy `backend.*` wymagają katalogu projektu w sys.path).
+    sys.path.insert(0, str(BASE_DIR))
+
+from backend.agent_playwright import LOGS_DIR, VIDEOS_DIR, run_autonomous_qa_agent  # noqa: E402
+from backend.integrations import (  # noqa: E402
+    ConfigError,
+    TrackerError,
+    create_jira_issue,
+    create_redmine_issue,
+)
+from backend.reports import REPORTS_DIR, generate_csv_report, generate_pdf_report  # noqa: E402
+from backend.webhooks import notify_all  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("backend")
-
-# Katalog główny projektu (~/Pulpit/Ai-detector), niezależnie od miejsca uruchomienia
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Konfiguracja (można nadpisać zmiennymi środowiskowymi) -------------------
 # Model v4 był trenowany na 1280px (dla ONNX z dynamic=False musi się zgadzać).
@@ -33,6 +56,7 @@ IMGSZ = int(os.environ.get("IMGSZ", 1280))
 FRAME_INTERVAL = float(os.environ.get("FRAME_INTERVAL", 0.005))
 WS_PAUSE = 0.001
 CONF_THRESHOLD = float(os.environ.get("CONF", 0.25))
+DEFAULT_TARGET_URL = "http://localhost:8085"
 
 # Numer monitora w mss (1 = główny, 2 = drugi ...)
 CAPTURE_MONITOR = int(os.environ.get("CAPTURE_MONITOR", 1))
@@ -44,6 +68,14 @@ CAPTURE_REGION: dict[str, int] | None = (
     if _region
     else None
 )
+
+# CORS: lista dozwolonych adresów dashboardu (CORS_ORIGINS w .env, rozdzielane przecinkami).
+_DEFAULT_ORIGINS = "http://localhost:8085,http://127.0.0.1:8085"
+CORS_ORIGINS: list[str] = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", _DEFAULT_ORIGINS).split(",")
+    if origin.strip()
+]
 
 DEVICE: int | str = 0 if torch.cuda.is_available() else "cpu"
 
@@ -73,16 +105,16 @@ def load_detection_model() -> YOLO:
     return YOLO("yolov8n.pt")
 
 
-class IssueRequest(BaseModel):
+class IssueReportRequest(BaseModel):
     title: str
     description: str
-    system: str
+    system: str = "jira"
 
 
-class ReportRequest(BaseModel):
+class ExportReportRequest(BaseModel):
     session_id: str
-    target_url: str
-    detections: list[Any]
+    target_url: str = DEFAULT_TARGET_URL
+    detections: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DetectorState:
@@ -181,43 +213,98 @@ app = FastAPI(title="Bug AI Detector API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
 )
+
+# Pliki generowane przez agenta i raporty (linki zwracane przez API).
+for route, directory in (("/logs", LOGS_DIR), ("/videos", VIDEOS_DIR), ("/reports", REPORTS_DIR)):
+    directory.mkdir(parents=True, exist_ok=True)
+    app.mount(route, StaticFiles(directory=directory), name=route.strip("/"))
+
+
+# --- Integracje z systemami zgłoszeń -----------------------------------------
+def _create_jira(report: IssueReportRequest) -> tuple[dict[str, Any], str]:
+    key = create_jira_issue(summary=report.title, description=report.description).get("key")
+    return {"issue_key": key}, str(key)
+
+
+def _create_redmine(report: IssueReportRequest) -> tuple[dict[str, Any], str]:
+    issue_id = (
+        create_redmine_issue(subject=report.title, description=report.description)
+        .get("issue", {})
+        .get("id")
+    )
+    return {"issue_key": f"#{issue_id}", "issue_id": issue_id}, f"#{issue_id}"
+
+
+ISSUE_BACKENDS = {
+    "jira": ("Jira", _create_jira),
+    "redmine": ("Redmine", _create_redmine),
+}
 
 
 @app.post("/api/run-agent")
-async def api_run_agent(target_url: str):
+async def api_run_agent(background_tasks: BackgroundTasks, target_url: str = DEFAULT_TARGET_URL):
     log.info("Uruchamianie agenta Playwright dla URL: %s", target_url)
-    await asyncio.sleep(1)
-    return {"status": "success", "message": f"Agent QA rozpoczął skan: {target_url}"}
+    background_tasks.add_task(run_autonomous_qa_agent, target_url)
+    background_tasks.add_task(
+        notify_all,
+        f"Rozpoczęto autonomiczną sesję testową QA dla URL: {target_url}",
+        "🚀 Playwright Agent Triggered",
+    )
+    return {"status": "success", "message": f"Agent Playwright został uruchomiony dla {target_url}"}
 
 
 @app.post("/api/create-issue")
-async def api_create_issue(req: IssueRequest):
-    log.info("Tworzenie ticketa w %s: %s", req.system.upper(), req.title)
-    await asyncio.sleep(0.5)
-    issue_key = f"{req.system.upper()}-10{int(time.time() % 1000)}"
-    return {"status": "success", "issue_key": issue_key}
+def api_create_issue(report: IssueReportRequest, background_tasks: BackgroundTasks):
+    backend = ISSUE_BACKENDS.get(report.system.lower())
+    if backend is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Nieobsługiwany system zgłoszeń. Wybierz 'jira' lub 'redmine'.",
+        )
+
+    name, create = backend
+    log.info("Tworzenie ticketa w %s: %s", name, report.title)
+    try:
+        fields, reference = create(report)
+    except ConfigError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
+    except TrackerError as err:
+        raise HTTPException(status_code=502, detail=str(err)) from err
+
+    background_tasks.add_task(
+        notify_all,
+        f"Utworzono nowe zgłoszenie {name}: *{reference}*\nTytuł: {report.title}",
+        f"📌 {name} Issue Created",
+    )
+    return {"status": "success", **fields}
 
 
 @app.post("/api/export-report")
-async def api_export_report(req: ReportRequest):
+def api_export_report(req: ExportReportRequest):
     log.info("Generowanie raportów dla sesji %s", req.session_id)
-    await asyncio.sleep(1)
+    try:
+        csv_file = generate_csv_report(req.session_id, req.detections)
+        pdf_file = generate_pdf_report(req.session_id, req.target_url, req.detections)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
     return {
         "status": "success",
         "reports": {
-            "pdf": f"/exports/{req.session_id}.pdf",
-            "csv": f"/exports/{req.session_id}.csv",
+            "csv": f"/reports/{csv_file.name}",
+            "pdf": f"/reports/{pdf_file.name}",
         },
     }
 
 
-@app.websocket("/ws/stream")
-async def websocket_stream(websocket: WebSocket):
+# --- Telemetria WebSocket ----------------------------------------------------
+async def _stream(websocket: WebSocket) -> None:
     await websocket.accept()
     log.info("Klient UI podłączony do telemetrii: %s", websocket.client)
 
@@ -265,6 +352,16 @@ async def websocket_stream(websocket: WebSocket):
             await websocket.close()
         except RuntimeError:
             pass
+
+
+@app.websocket("/ws/stream")
+async def websocket_stream(websocket: WebSocket) -> None:
+    await _stream(websocket)
+
+
+@app.websocket("/stream")
+async def websocket_stream_legacy(websocket: WebSocket) -> None:
+    await _stream(websocket)
 
 
 if __name__ == "__main__":

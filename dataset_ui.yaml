@@ -1,0 +1,20 @@
+# Ujednolicony schemat 9 klas (ten sam w gen_dataset.py, collect_real.py i modelu v4).
+# Domyślnie wskazuje na małą paczkę przykładową w dataset_ui/ (do testu pipeline'u).
+# Pełny zbiór uczący: użyj YAML-a wygenerowanego przez gen_dataset.py (--root ...).
+#
+# Brak klucza "path" -> Ultralytics przyjmuje katalog tego pliku jako bazę,
+# więc ścieżki działają niezależnie od katalogu, z którego uruchamiasz trening.
+train: dataset_ui/images/train
+val: dataset_ui/images/val
+
+nc: 9
+names:
+  0: button
+  1: link
+  2: input
+  3: checkbox
+  4: select
+  5: ui_modal
+  6: bug_clipping
+  7: bug_text_overflow
+  8: bug_overlap
