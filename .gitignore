@@ -80,3 +80,11 @@ runs/
 *.user
 *.userossc
 *.sln.docstates
+
+# ==========================================
+# Node / datasets
+# ==========================================
+node_modules/
+*.cache
+dataset_real/
+dataset_real_big/
