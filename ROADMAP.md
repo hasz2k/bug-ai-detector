@@ -23,7 +23,8 @@
 - [x] Label verification (`preview_labels.py`), isolated HTML testing (`test_model.py`), and ONNX / OpenVINO export pipeline (`export_ui_model.py`).
 - [x] Multi-backend model resolver in FastAPI (`OpenVINO` / `ONNX` / `TensorRT` / `PyTorch`) defaulting to native `IMGSZ=1280` for v4 weights (`mAP50 = 0.90` mixed validation, `0.65–0.69` on unseen real websites).
 - [ ] **Dataset Scaling & High-Density Object Training (v5):** Train next-generation weights on a significantly larger volume of high-density screenshots (dozens/hundreds of UI objects per frame) to improve recall on dense navigation bars, icon buttons, and small links.
-- [ ] **Automated CSS Bug Injection on Real Pages:** Extend `collect_real.py` to inject controlled CSS mutations (`overflow: hidden` text clipping, negative-margin overlaps, forced container overflows) directly into real-world DOMs with exact bounding-box extraction.
+- [x] **Per-Class Evaluation on Real Pages:** `eval.py` compares weights per class on a fixed real-site test set with injected bugs; history in `runs/eval.csv`.
+- [x] **Automated CSS Bug Injection on Real Pages:** Extend `collect_real.py` to inject controlled CSS mutations (`overflow: hidden` text clipping, negative-margin overlaps, forced container overflows) directly into real-world DOMs with exact bounding-box extraction.
 - [x] **Bug-Only Inspection Mode & Self-Masking:** Live class filter (`CLASSES=bugs` / dashboard toggle), dashboard window masking over WebSocket and static `MASK_REGIONS`.
 - [x] **Model Diagnostics:** `/api/status` + header badge (weights file, IMGSZ, device, capture mode, stale-export warning).
 - [x] **Vision-Driven Playwright Audit:** Agent runs the model after every step and produces a PDF/CSV audit report with annotated screenshots and URLs.
@@ -61,7 +62,8 @@
 - [x] Narzędzia kontroli etykiet (`preview_labels.py`), izolowanych testów HTML (`test_model.py`) oraz eksportu do ONNX / OpenVINO (`export_ui_model.py`).
 - [x] Wielosilnikowy loader modeli w FastAPI (`OpenVINO` / `ONNX` / `TensorRT` / `PyTorch`) z domyślną rozdzielczością `IMGSZ=1280` dla wag v4 (`mAP50 = 0.90` na walidacji mieszanej, `0.65–0.69` na obcych stronach rzeczywistych).
 - [ ] **Trenowanie modelu na znacznie większej liczbie obiektów (v5):** Przetrenowanie kolejnej wersji wag na znacznie większym wolumenie gęstych zrzutów ekranu (dziesiątki/setki obiektów na jednej klatce), aby podnieść czułość (recall) dla gęstych menu, przycisków ikonowych i małych linków.
-- [ ] **Automatyczne wstrzykiwanie bugów CSS w prawdziwe strony:** Rozbudowa `collect_real.py` o wstrzykiwanie kontrolowanych mutacji CSS (ucinanie tekstu `overflow: hidden`, nachodzenie elementów, przepełnienia kontenerów) bezpośrednio w DOM prawdziwych serwisów z automatycznym zapisem ramek `bbox`.
+- [x] **Ewaluacja per klasa na prawdziwych stronach:** `eval.py` porównuje wagi dla każdej klasy na stałym zbiorze testowym z wstrzykniętymi bugami; historia w `runs/eval.csv`.
+- [x] **Automatyczne wstrzykiwanie bugów CSS w prawdziwe strony:** Rozbudowa `collect_real.py` o wstrzykiwanie kontrolowanych mutacji CSS (ucinanie tekstu `overflow: hidden`, nachodzenie elementów, przepełnienia kontenerów) bezpośrednio w DOM prawdziwych serwisów z automatycznym zapisem ramek `bbox`.
 - [x] **Tryb „Tylko Błędy” i maskowanie dashboardu:** Filtr klas w locie (`CLASSES=bugs` / przełącznik w dashboardzie), maskowanie okna dashboardu przez WebSocket oraz stałe `MASK_REGIONS`.
 - [x] **Diagnostyka modelu:** `/api/status` + plakietka w nagłówku (plik wag, IMGSZ, urządzenie, tryb przechwytywania, ostrzeżenie o nieaktualnym eksporcie).
 - [x] **Audyt Playwright z Vision AI:** Agent analizuje modelem każdy krok i tworzy raport PDF/CSV ze zrzutami z ramkami i adresami URL.

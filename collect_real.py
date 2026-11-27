@@ -17,6 +17,13 @@ Użycie:
     # 25% domen do testu (val), reszta do train; przerwy 3-8 s, szanuje robots.txt:
     python collect_real.py --urls urls_train.txt --root dataset_real_big --crawl 8 --scrolls 2 --test-frac 0.25
     # Skrypt przy blokadzie (403/429/captcha) kończy z domeną i niczego nie obchodzi.
+
+    # BUGI NA PRAWDZIWYCH STRONACH (bug_injection.py): do każdego widoku 3 warianty z 1-3
+    # wstrzykniętymi bugami CSS (etykiety 6/7/8 z DOM), losowa rozdzielczość, 30% domen w trybie ciemnym:
+    python collect_real.py --urls urls_train.txt --root dataset_real_big --crawl 8 --scrolls 2 \
+        --test-frac 0.25 --inject 3 --random-viewport --dark-frac 0.3
+    # zbiór TESTOWY z bugami (domeny z urls.txt, nie uczymy na nich) -> ocena: python eval.py
+    python collect_real.py --urls urls.txt --root dataset_real_bugs --inject 4 --scrolls 2
     # ocena modelu na prawdziwych stronach:
     #   yolo detect val model=yolov8_ui_bugs.pt data=dataset_real/dataset_real.yaml imgsz=1280
 
@@ -40,6 +47,8 @@ from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 from playwright.sync_api import sync_playwright
+
+import bug_injection
 
 NAMES = ["button", "link", "input", "checkbox", "select", "ui_modal",
          "bug_clipping", "bug_text_overflow", "bug_overlap"]
@@ -89,6 +98,7 @@ EXTRACT_JS = """
   for (const [c, sel] of selectors) {
     for (const el of document.querySelectorAll(sel)) {
       if (!visible(el)) continue;
+      if (el.closest('[data-bugai-skip]')) continue;   // element ze wstrzykniętym bugiem 6/7
       const r = el.getBoundingClientRect();
       const l = Math.max(0, r.left), t = Math.max(0, r.top);
       const rr = Math.min(W, r.right), b = Math.min(H, r.bottom);
@@ -174,7 +184,46 @@ def capture(page, root: Path, stem: str, stats: Counter, settle_ms: int = 800,
     return len(boxes)
 
 
+def capture_injected(page, root: Path, stem: str, stats: Counter, args, split: str) -> int:
+    """Warianty bieżącego widoku ze wstrzykniętymi bugami. Zwraca liczbę zapisanych wariantów."""
+    saved = 0
+    for k in range(args.inject):
+        try:
+            bugs = []
+            for _attempt in range(3):                        # nie każda mutacja daje widoczny bug
+                bug_injection.inject(page, bug_injection.random_count(args.inject_max), args.inject_types)
+                page.wait_for_timeout(150)                   # przeliczenie układu
+                bugs = bug_injection.measure(page)
+                if bugs:
+                    break
+                bug_injection.undo(page)
+            if not bugs:
+                continue
+            boxes = page.evaluate(EXTRACT_JS, [[c, s] for c, s in SELECTORS])
+            name = f"{stem}_inj{k}"
+            (root / "images" / split).mkdir(parents=True, exist_ok=True)
+            (root / "labels" / split).mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(root / "images" / split / f"{name}.png"), full_page=False)
+            with (root / "labels" / split / f"{name}.txt").open("w", encoding="utf-8") as fh:
+                for c, x, y, w, h in [*boxes, *bugs]:
+                    fh.write(f"{c} {x:.6f} {y:.6f} {w:.6f} {h:.6f}\n")
+                    stats[NAMES[c]] += 1
+            saved += 1
+            kinds = Counter(NAMES[int(b[0])] for b in bugs)
+            print(f"[INJ] {split}/{name}: etykiet {len(boxes)}, bugi {dict(kinds)}")
+        except Exception as exc:
+            print(f"[BŁĄD INJ] {stem}_inj{k}: {exc}")
+        finally:
+            try:
+                bug_injection.undo(page)
+            except Exception:
+                pass
+    return saved
+
+
 # ------------------------- uprzejme crawlowanie (robots, opóźnienia) -------------------------
+
+VIEWPORTS = [(1920, 1080), (1366, 768), (1280, 720), (1600, 900), (1536, 864)]
 
 SKIP_WORDS = ("logout", "signout", "sign_out", "delete", "remove", "unsubscribe", "download",
               "mailto:", "tel:", "javascript:")
@@ -336,8 +385,20 @@ def crawl_domain(page, args, robots: Robots, name: str, url: str, stats: Counter
                     return
             stem0 = f"real_{name}" + (f"_p{i:02d}" if i else "")
             for k, y in enumerate(scroll_positions(page, args.scrolls)):
-                capture(page, args.root, stem0 + (f"_s{k}" if k else ""), stats, settle_ms=args.settle,
-                        split=split, scroll_y=y, min_labels=args.min_labels)
+                stem = stem0 + (f"_s{k}" if k else "")
+                if args.only_injected:
+                    if y:
+                        page.evaluate("y => window.scrollTo(0, y)", y)
+                    page.wait_for_timeout(args.settle)
+                    n = len(page.evaluate(EXTRACT_JS, [[c, s] for c, s in SELECTORS]))
+                    if n < args.min_labels:
+                        print(f"[POMIJAM] {stem}: tylko {n} etykiet (< {args.min_labels})")
+                        continue
+                elif not capture(page, args.root, stem, stats, settle_ms=args.settle,
+                                 split=split, scroll_y=y, min_labels=args.min_labels):
+                    continue
+                if args.inject:
+                    capture_injected(page, args.root, stem, stats, args, split)
         except Exception as exc:
             print(f"[BŁĄD] {link}: {exc}")
 
@@ -366,8 +427,23 @@ def main() -> None:
     ap.add_argument("--min-labels", type=int, default=3, help="pomiń zrzuty z mniejszą liczbą etykiet")
     ap.add_argument("--no-robots", dest="respect_robots", action="store_false",
                     help="nie sprawdzaj robots.txt (domyślnie sprawdzamy)")
+    ap.add_argument("--inject", type=int, default=0,
+                    help="ile wariantów ze wstrzykniętymi bugami CSS na każdy widok (0 = wyłączone)")
+    ap.add_argument("--inject-max", type=int, default=3, help="maks. liczba bugów w jednym wariancie")
+    ap.add_argument("--inject-types", default="clip,overflow,overlap",
+                    help="typy bugów do wstrzykiwania (clip,overflow,overlap)")
+    ap.add_argument("--only-injected", action="store_true",
+                    help="zapisuj tylko warianty z bugami (bez czystego zrzutu)")
+    ap.add_argument("--random-viewport", action="store_true",
+                    help="losowa rozdzielczość okna dla każdej domeny (jak w gen_dataset.py)")
+    ap.add_argument("--dark-frac", type=float, default=0.0,
+                    help="ułamek domen oglądanych w trybie ciemnym (prefers-color-scheme: dark)")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
+    args.inject_types = tuple(k.strip() for k in args.inject_types.split(",") if k.strip())
+    unknown = set(args.inject_types) - set(bug_injection.BUG_TYPES)
+    if unknown:
+        ap.error(f"nieznane typy bugów: {', '.join(sorted(unknown))}")
 
     if not args.urls and not args.saucedemo:
         ap.error("podaj --urls urls.txt i/lub --saucedemo")
@@ -387,6 +463,13 @@ def main() -> None:
             for n, (name, url) in enumerate(rows):
                 if n:
                     time.sleep(random.uniform(args.delay_min, args.delay_max))
+                if args.random_viewport:
+                    w, h = random.choice(VIEWPORTS)
+                    page.set_viewport_size({"width": w, "height": h})
+                dark = random.random() < args.dark_frac
+                page.emulate_media(color_scheme="dark" if dark else "light")
+                print(f"[DOMENA] {name}: {page.viewport_size['width']}x{page.viewport_size['height']}"
+                      f"{', tryb ciemny' if dark else ''}")
                 try:
                     crawl_domain(page, args, robots, name, url, stats)
                 except Exception as exc:

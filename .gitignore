@@ -86,5 +86,4 @@ runs/
 # ==========================================
 node_modules/
 *.cache
-dataset_real/
-dataset_real_big/
+dataset_real*/

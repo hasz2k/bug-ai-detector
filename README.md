@@ -101,9 +101,16 @@ Installation & Execution
     Collect real websites & balance classes:
     Bash
 
-    python collect_real.py --urls urls_train.txt --root dataset_real_big --crawl 8 --scrolls 2 --test-frac 0.25
+    python collect_real.py --urls urls_train.txt --root dataset_real_big --crawl 8 --scrolls 2 --test-frac 0.25 \
+        --inject 3 --random-viewport --dark-frac 0.3   # + CSS bugs injected into real pages (bug_injection.py)
     python preview_labels.py dataset_real_big --split train
     python merge_real.py --real dataset_real_big --target ./dataset_synth
+
+    Evaluate weights per class on real pages with injected bugs (history in runs/eval.csv):
+    Bash
+
+    python collect_real.py --urls urls.txt --root dataset_real_bugs --inject 4 --scrolls 2
+    python eval.py --weights yolov8_ui_bugs_v3.pt yolov8_ui_bugs_v4.pt
 
     Test model on a standalone HTML file:
     Bash
